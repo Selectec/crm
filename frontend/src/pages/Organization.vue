@@ -373,6 +373,8 @@ const {
   permissions,
   scripts,
   triggerOnRender,
+  triggerOnChange,
+  triggerButton,
 } = useDocument('CRM Organization', props.organizationId)
 
 const canDelete = computed(() => permissions.data?.permissions?.delete || false)
@@ -443,7 +445,7 @@ function changeOrganizationImage(file) {
 
 function beforeFieldChange(data) {
   if (Object.hasOwn(data ?? {}, 'organization_name')) {
-    call('frappe.client.rename_doc', {
+    return call('frappe.client.rename_doc', {
       doctype: 'CRM Organization',
       old_name: props.organizationId,
       new_name: data.organization_name,
@@ -454,7 +456,7 @@ function beforeFieldChange(data) {
       })
     })
   } else {
-    organization.save.submit()
+    return organization.save.submit()
   }
 }
 
@@ -482,24 +484,23 @@ const sections = createResource({
 function getParsedSections(_sections) {
   return _sections.map((section) => {
     section.columns = section.columns.map((column) => {
-      column.fields = column.fields.map((field) => {
-        if (field.fieldname === 'address') {
-          return {
-            ...field,
-            create: (value, close) => {
-              showAddressModal()
-              close()
-            },
-            edit: (address) => showAddressModal(address),
-          }
-        } else {
-          return field
-        }
-      })
+      column.fields = column.fields.map(prepareAddressField)
       return column
     })
     return section
   })
+}
+
+function prepareAddressField(field) {
+  if (field.fieldname !== 'address') return field
+  return {
+    ...field,
+    create: (value, close) => {
+      showAddressModal()
+      close()
+    },
+    edit: (address) => showAddressModal(address),
+  }
 }
 
 const nativeTabs = [
@@ -531,6 +532,7 @@ const {
   record: organization,
   scripts,
   nativeTabs,
+  inlineFields: { triggerOnChange, triggerButton, beforeFieldChange, prepareField: prepareAddressField },
   context: {
     $dialog,
     $socket,

@@ -253,6 +253,38 @@ PR implementation is imported. Keep immutable dependency pins and rerun the same
 contracts on upgrades. Root-owned packaging/browser artifacts must be cleaned or
 retained with explicit ownership and a removal trigger after runtime proof.
 
+### Inline native record fields
+
+On the desktop and mobile Organisation and Contact pages, a contribution can
+opt in to `native.RecordFields` with its live `context` and an ordered list of
+native DocField names. Each instance renders one always-open group that the
+contribution can place inside its own section.
+
+```javascript
+h(native.RecordFields, {
+  context: props.context,
+  fields: ['first_name', 'designation'],
+  labels: { designation: 'Job title' },
+})
+```
+
+The group shares the existing host document and renders the native sidebar
+controls without the sidebar's layout editor. The page runs the same field
+change/controller handlers and save routine as its sidebar. Organisation's
+desktop name field retains its native rename path. Child table fields belong in
+the native form.
+
+CRM evaluates document and field permissions when discovering the contribution.
+Unreadable and masked fields are omitted. Readable fields require native
+document and field write permissions as well as an editable controller state
+to expose an input. Optional `actions` may list existing native Button
+DocFields. Those require field and record read access and respect controller
+visibility and read-only state. Each native action retains responsibility for
+its own operation's permissions. `onAfterAction` runs when the native Button
+handler completes, for example after a dialog closes. Linked record details and
+the decision to offer an action for an eligible relationship remain the
+contribution's responsibility.
+
 ### Realtime capability
 
 The public panel runtime supplies `realtime.on(event, callback)`,

@@ -52,6 +52,7 @@ vi.mock('@/data/document', async () => {
         fixture.clientEvents?.push(`change:${fieldname}`)
         ;(row || resource.doc)[fieldname] = value
       },
+      triggerButton: async (fieldname) => fixture.inlineButton?.(fieldname),
     }
   } }
 })
@@ -72,6 +73,9 @@ vi.mock('frappe-ui', async (original) => {
     }
     if (method === 'test.editor.pause') return fixture.controllerPause
     if (method === 'test.editor.rights') return fixture.controllerRights
+    if (method === 'frappe.client.rename_doc' && fixture.renameDocument) {
+      return fixture.renameDocument(context)
+    }
     if (method === 'crm.api.record_page.get_panels') {
       if (fixture.discovery) return fixture.discovery(context)
       return {context, contributions: fixture.contributions || (fixture.enabled ? [{key:'demo:activity',id:'activity',owner_app:'demo',renderer:'activity',version:1,js:{url:'/assets/demo/demo.bundle.js',revision:'one'},css:[],default_panel:'Activity',panels:[{id:'Activity',name:'demo:activity:Activity',label:'Activity'},{id:'Notes',name:'demo:activity:Notes',label:'Notes'}]}] : []),diagnostics:[]}
@@ -130,7 +134,7 @@ vi.mock('@/stores/availability', () => ({ availabilityStore: () => ({ userStatus
 vi.mock('@/stores/users', () => ({ usersStore: () => ({isCrmUser:()=>true,isManager:()=>false,getUser:()=>({full_name:'Staff'})}) }))
 vi.mock('@/stores/statuses', () => ({ statusesStore: () => ({getDealStatus:()=>({})}) }))
 vi.mock('@/stores/organizations', () => ({ organizationsStore: () => ({getOrganization:()=>({})}) }))
-vi.mock('@/stores/meta', () => ({ getMeta: () => ({doctypesMeta:{'FCRM Note':{fields:[]}},doctypeMeta: {value:{}},getFields:()=>[],getField:()=>({}),getMeta:()=>({})}) }))
+vi.mock('@/stores/meta', () => ({ getMeta: () => ({doctypesMeta:{'FCRM Note':{fields:[]}},doctypeMeta: { get value() { return { fields: fixture.inlineMeta } } },getFields:()=>[],getField:()=>({}),getMeta:()=>({})}) }))
 vi.mock('@/router', () => ({default:{push(){}}}))
 vi.mock('@/utils/view', () => ({ getView: () => null }))
 vi.mock('@/composables/whatsapp', async () => ({whatsappEnabled:(await import('vue')).ref(false)}))
@@ -145,7 +149,17 @@ vi.mock('@framework/ui/components/Onboarding', () => ({ useOnboarding: () => ({
     fixture.onboardingUpdates?.push(step)
   },
 }) }))
-vi.mock('@/components/SidePanelLayout.vue', () => ({default:{render:()=>h('aside','Record information')}}))
+vi.mock('@/components/SidePanelLayout.vue', async (original) => {
+  const { default: native } = await original()
+  return {
+    default: {
+      inheritAttrs: false,
+      render() {
+        return this.$attrs.inline ? h(native, this.$attrs) : h('aside', 'Record information')
+      },
+    },
+  }
+})
 vi.mock('@/components/Resizer.vue', () => ({default:{render(){return h('div',this.$slots.default?.())}}}))
 vi.mock('@/components/LayoutHeader.vue', () => ({default:{render(){return h('header',[this.$slots['left-header']?.(),this.$slots['right-header']?.()])}}}))
 vi.mock('@/components/ListViews/DealsListView.vue', () => ({default:{render:()=>null}}))
@@ -811,6 +825,110 @@ describe('existing native relationship pages',()=>{
 
 
 const appPanel=(app,id='summary')=>({key:`${app}:${id}`,id,owner_app:app,renderer:id,version:1,js:{url:`/assets/${app}/${id}.bundle.js`,revision:'one'},css:[],default_panel:id,panels:[{id,name:`${app}:${id}:${id}`,label:'Summary'}]})
+describe('opt-in native record fields', () => {
+  afterEach(() => {
+    fixture.inlineMeta = null
+    fixture.inlineButton = null
+    fixture.renameDocument = null
+    fixture.clientEvents = null
+  })
+
+  function mountInlineFields(doctype, fieldname, writable) {
+    const name = 'Inline record'
+    const save = vi.fn(async () => {})
+    const afterAction = vi.fn()
+    const record = reactive({
+      doc: {
+        doctype, name, [fieldname]: name, policy_locked: 'Read-only value',
+        script_locked: 'Read-only by controller', masked: 'Restricted value',
+      },
+      fieldPropertyOverrides: { policy_locked: { read_only: false }, script_locked: { read_only: true } },
+      save: { submit: save },
+      setValue: { submit: vi.fn() },
+      actions: [],
+    })
+    fixture.documents.set(`${doctype}:${name}`, record)
+    fixture.discovery = context => ({
+      context,
+      contributions: [appPanel('demo')],
+      inline_field_access: {
+        [fieldname]: writable, policy_locked: false, script_locked: true,
+        native_action: writable, wrong_action: writable,
+      },
+    })
+    fixture.inlineMeta = [
+      { fieldname, fieldtype: 'Data', label: 'Native label' },
+      { fieldname: 'policy_locked', fieldtype: 'Data', label: 'Permission read only' },
+      { fieldname: 'script_locked', fieldtype: 'Data', label: 'Script read only' },
+      { fieldname: 'masked', fieldtype: 'Data', label: 'Masked' },
+      { fieldname: 'native_action', fieldtype: 'Button', label: 'Run native action' },
+      { fieldname: 'wrong_action', fieldtype: 'Data', label: 'Not a Button field' },
+    ]
+    fixture.inlineButton = vi.fn()
+    fixture.renameDocument = vi.fn(async ({ new_name }) => new_name)
+    fixture.clientEvents = []
+    fixture.rendererFactory = runtime => ({
+      props: ['context'],
+      setup: props => () => runtime.h(runtime.native.RecordFields, {
+        context: props.context,
+        fields: [fieldname, 'policy_locked', 'script_locked', 'masked'],
+        actions: ['native_action', 'wrong_action'],
+        labels: { [fieldname]: 'Panel label' },
+        onAfterAction: afterAction,
+      }),
+    })
+    return { name, record, save, afterAction }
+  }
+
+  it.each([
+    [Organization, 'CRM Organization', 'organizationId', 'organization_name', true],
+    [MobileOrganization, 'CRM Organization', 'organizationId', 'organization_name', false],
+    [Contact, 'Contact', 'contactId', 'first_name', false],
+    [MobileContact, 'Contact', 'contactId', 'first_name', false],
+  ])('uses native inline field change on $0.__name', async (Page, doctype, routeProp, fieldname, rename) => {
+    const { name, record, save } = mountInlineFields(doctype, fieldname, true)
+    await open(Page, { [routeProp]: name })
+    const field = () => element.querySelector(`[data-fieldname="${fieldname}"]`)
+    await vi.waitFor(() => expect(field()?.getAttribute('aria-label')).toBe('Panel label'))
+    expect(element.querySelector('[data-fieldname="policy_locked"] input')).toBeNull()
+    expect(element.querySelector('[data-fieldname="script_locked"] input')).toBeNull()
+    expect(element.querySelector('[data-fieldname="masked"]')).toBeNull()
+    expect(element.textContent).not.toContain('Restricted value')
+    expect(element.querySelector('[data-fieldname="wrong_action"]')).toBeNull()
+    const input = field().querySelector('input')
+    input.value = 'Updated name'
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    expect(record.doc[fieldname]).toBe('Updated name')
+    expect(fixture.clientEvents).toEqual([`change:${fieldname}`])
+    expect(record.setValue.submit).not.toHaveBeenCalled()
+    if (rename) {
+      expect(fixture.renameDocument).toHaveBeenCalledWith({
+        doctype, old_name: name, new_name: 'Updated name',
+      })
+      expect(save).not.toHaveBeenCalled()
+    } else {
+      expect(save).toHaveBeenCalledOnce()
+      expect(fixture.renameDocument).not.toHaveBeenCalled()
+    }
+  })
+
+  it('renders document-read-only values without disabling separate permissioned native actions', async () => {
+    const { name, save, afterAction } = mountInlineFields('Contact', 'first_name', false)
+    await open(Contact, { contactId: name })
+    const field = () => element.querySelector('[data-fieldname="first_name"]')
+    await vi.waitFor(() => expect(field()?.textContent).toContain(name))
+    expect(field().querySelector('input')).toBeNull()
+    const button = element.querySelector('[data-fieldname="native_action"] button')
+    expect(button.disabled).toBe(false)
+    button.click()
+    await settle()
+    expect(fixture.inlineButton).toHaveBeenCalledWith('native_action')
+    expect(afterAction).toHaveBeenCalledOnce()
+    expect(save).not.toHaveBeenCalled()
+  })
+})
+
 describe('generic contributor lifecycle',()=>{
   for(const [Page,props] of [[Organization,{organizationId:'Same Name'}],[Contact,{contactId:'Same Name'}]]) it(`keeps native tabs and persistent rich content in one desktop column on ${Page.__name}`,async()=>{
     fixture.contributions=[appPanel('demo')]

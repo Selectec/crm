@@ -8,6 +8,7 @@ import frappe
 from frappe.utils import get_assets_json
 
 TARGETS = frozenset({"CRM Organization", "Contact", "CRM Lead", "CRM Deal"})
+INLINE_FIELD_TARGETS = frozenset({"CRM Organization", "Contact"})
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_\-]*$")
 
 
@@ -144,5 +145,31 @@ def collect_panels(doctype):
 def get_panels(doctype: str, name: str) -> dict:
 	if not isinstance(doctype, str) or doctype not in TARGETS or not isinstance(name, str) or not name:
 		invalid("a supported typed record is required")
-	frappe.get_doc(doctype, name).check_permission("read")
-	return {"context": {"doctype": doctype, "name": name}, **collect_panels(doctype)}
+	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("read")
+	result = {"context": {"doctype": doctype, "name": name}, **collect_panels(doctype)}
+	if doctype in INLINE_FIELD_TARGETS and result["contributions"]:
+		result["inline_field_access"] = _inline_field_access(doc)
+	return result
+
+
+def _inline_field_access(doc):
+	"""Match native document and field permissions without returning field values."""
+	administrator = frappe.session.user == "Administrator"
+	can_write = doc.has_permission("write")
+	read_levels = set(doc.get_permlevel_access("read"))
+	write_levels = set(doc.get_permlevel_access("write"))
+	# Field masking is native in Frappe 16. Frappe 15 does not have this API.
+	masked = (
+		{field.fieldname for field in doc.meta.get_masked_fields()}
+		if hasattr(doc.meta, "get_masked_fields")
+		else set()
+	)
+	return {
+		field.fieldname: bool(
+			can_write and (administrator or not field.permlevel or field.permlevel in write_levels)
+		)
+		for field in doc.meta.fields
+		if field.fieldname not in masked
+		and (administrator or not field.permlevel or field.permlevel in read_levels)
+	}

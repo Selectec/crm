@@ -1,10 +1,10 @@
-import { computed, markRaw, onUnmounted, reactive, ref, useId, watch } from 'vue'
+import { computed, markRaw, onUnmounted, provide, reactive, ref, useId, watch } from 'vue'
 import { setupCustomizations } from '@/utils'
-import { useRecordPanelRuntime } from '@/components/Activities/recordPanelRuntime'
+import { recordPanelFieldsKey, useRecordPanelRuntime } from '@/components/Activities/recordPanelRuntime'
 import { getPanelRegistry } from '@/utils/recordPanelRegistry'
 
 /** Generic installed-app panels; each contribution keeps one mounted group. */
-export function useRecordPagePanels({ record, scripts, nativeTabs, context }) {
+export function useRecordPagePanels({ record, scripts, nativeTabs, context, inlineFields }) {
   const groups = ref([])
   const error = ref('')
   const diagnostics = ref([])
@@ -20,6 +20,8 @@ export function useRecordPagePanels({ record, scripts, nativeTabs, context }) {
   const triggerId = name => `crm-panel-trigger-${hostId}-${encodeURIComponent(name)}`
   const ui = useRecordPanelRuntime(context.router, context.$socket)
   const runtime = Object.freeze(ui)
+  const fieldAccess = ref(null)
+  if (inlineFields) provide(recordPanelFieldsKey, { ...inlineFields, record, fieldAccess })
   const registry = getPanelRegistry()
   const tabs = computed(() => [...groups.value.flatMap(group => group.descriptor.panels), ...nativeTabs])
   const selected = computed(() => activeTab.value)
@@ -51,6 +53,7 @@ export function useRecordPagePanels({ record, scripts, nativeTabs, context }) {
     const current = ++generation
     if (!doc?.doctype || !doc?.name) {
       groups.value = []
+      fieldAccess.value = null
       typedOwner = ''
       selectionOwner = ''
       loading.value = false
@@ -59,7 +62,7 @@ export function useRecordPagePanels({ record, scripts, nativeTabs, context }) {
     }
     const typed = JSON.stringify([doc.doctype, doc.name])
     const changed = typed !== typedOwner
-    if (changed) { groups.value = []; typedOwner = typed; selectionOwner = '' }
+    if (changed) { groups.value = []; fieldAccess.value = null; typedOwner = typed; selectionOwner = '' }
     loading.value = true
     error.value = ''
     try {
@@ -67,6 +70,7 @@ export function useRecordPagePanels({ record, scripts, nativeTabs, context }) {
       if (disposed || current !== generation) return
       if (result.context?.doctype !== doc.doctype || result.context?.name !== doc.name) throw new Error('Record-page discovery returned a different record')
       diagnostics.value = result.diagnostics || []
+      fieldAccess.value = result.inline_field_access ?? null
       registry.approve(result.contributions)
       const previousSelection = selected.value
       groups.value = result.contributions.map(descriptor => {
@@ -99,7 +103,10 @@ export function useRecordPagePanels({ record, scripts, nativeTabs, context }) {
         }
       }))
     } catch (failure) {
-      if (!disposed && current === generation) error.value = failure.message || 'Could not discover record-page panels'
+      if (!disposed && current === generation) {
+        fieldAccess.value = null
+        error.value = failure.message || 'Could not discover record-page panels'
+      }
     } finally {
       if (!disposed && current === generation) loading.value = false
     }

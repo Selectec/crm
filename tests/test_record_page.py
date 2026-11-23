@@ -3,6 +3,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -43,6 +44,7 @@ class TestDiscovery(unittest.TestCase):
 			patch.object(frappe, "get_installed_apps", return_value=["second", "first"]),
 			patch.object(frappe, "get_hooks", side_effect=lambda key, app_name: hooks[app_name]),
 			patch.object(api, "get_assets_json", return_value=manifest),
+			patch.object(api, "_inline_field_access", return_value={"designation": True}),
 		):
 			result = api.get_panels("Contact", "Same Name")
 		record.check_permission.assert_called_once_with("read")
@@ -52,6 +54,33 @@ class TestDiscovery(unittest.TestCase):
 			result["contributions"][0]["js"]["url"], "/assets/first/dist/js/first_summary.ABCD.js"
 		)
 		self.assertTrue(result["diagnostics"])
+		self.assertEqual(result["inline_field_access"], {"designation": True})
+
+	def test_inline_access_uses_native_parent_write_read_levels_and_field_masking(self):
+		api = load()
+		record = MagicMock()
+		record.get_permlevel_access.side_effect = {"read": [0, 1, 2], "write": [0, 2]}.get
+		record.meta.fields = [
+			SimpleNamespace(fieldname=name, permlevel=level)
+			for name, level in (
+				("base", 0),
+				("read_only", 1),
+				("writable", 2),
+				("hidden", 3),
+				("masked", 0),
+			)
+		]
+		record.meta.get_masked_fields.return_value = [record.meta.fields[-1]]
+		with patch.object(frappe, "session", SimpleNamespace(user="reader@example.test")):
+			record.has_permission.return_value = True
+			self.assertEqual(
+				api._inline_field_access(record), {"base": True, "read_only": False, "writable": True}
+			)
+			record.has_permission.return_value = False
+			self.assertEqual(
+				api._inline_field_access(record), {"base": False, "read_only": False, "writable": False}
+			)
+		record.has_permission.assert_called_with("write")
 
 	def test_invalid_contributors_are_isolated_and_asset_ownership_fails_closed(self):
 		api = load()

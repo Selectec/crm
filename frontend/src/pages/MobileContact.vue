@@ -263,6 +263,8 @@ const {
   permissions,
   scripts,
   triggerOnRender,
+  triggerOnChange,
+  triggerButton,
 } = useDocument('Contact', props.contactId)
 
 const canDelete = computed(() => permissions.data?.permissions?.delete || false)
@@ -373,6 +375,7 @@ const {
   record: contact,
   scripts,
   nativeTabs,
+  inlineFields: { triggerOnChange, triggerButton },
   context: {
     $dialog,
     $socket,

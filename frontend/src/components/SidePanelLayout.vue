@@ -1,18 +1,22 @@
 <template>
-  <div class="sections flex flex-col overflow-y-auto">
+  <div
+    class="sections flex flex-col overflow-y-auto"
+    :class="{ 'sections--inline': inline }"
+  >
     <template v-for="(section, i) in _sections" :key="section.name">
       <div v-if="section.visible" class="section flex flex-col">
         <div
           v-if="i !== firstVisibleIndex()"
           class="w-full section-border h-px border-t"
         />
-        <div class="p-1 sm:p-3">
+        <div :class="inline ? '' : 'p-1 sm:p-3'">
           <Section
             labelClass="px-2 font-semibold"
             headerClass="h-8"
             :label="section.label"
             :hideLabel="!section.label"
             :opened="section.opened"
+            :collapsible="!inline"
           >
             <template v-if="!preview" #actions>
               <slot name="actions" v-bind="{ section }">
@@ -38,6 +42,9 @@
                   <div
                     v-if="field.visible"
                     class="field flex gap-2 px-3 leading-5 first:mt-3"
+                    :data-fieldname="inline ? field.fieldname : undefined"
+                    :role="inline ? 'group' : undefined"
+                    :aria-label="inline ? __(field.label) : undefined"
                     :class="
                       isTextareaField(field) ? 'items-start' : 'items-center'
                     "
@@ -86,7 +93,7 @@
                               'Currency',
                               'Percent',
                               'Check',
-                              'Dropdown',
+                              inline ? null : 'Dropdown',
                               'Duration',
                               'Rating',
                               'Button',
@@ -97,10 +104,23 @@
                               'Text Editor',
                             ].includes(field.fieldtype)
                           "
-                          class="flex h-7 cursor-pointer items-center px-2 py-1 text-ink-gray-5"
+                          class="flex items-center px-2 py-1 text-ink-gray-5"
+                          :class="inline ? 'min-h-7' : 'h-7 cursor-pointer'"
                         >
                           <Tooltip :text="__(field.tooltip)">
-                            <div>{{ doc[field.fieldname] }}</div>
+                            <div
+                              :class="
+                                inline
+                                  ? 'min-w-0 whitespace-pre-wrap break-words'
+                                  : ''
+                              "
+                            >
+                              {{
+                                inline && isNull(doc[field.fieldname])
+                                  ? '—'
+                                  : doc[field.fieldname]
+                              }}
+                            </div>
                           </Tooltip>
                         </div>
                         <PrimaryDropdown
@@ -395,6 +415,7 @@
                           v-if="
                             field.fieldtype === 'Link' &&
                             field.edit &&
+                            (!inline || !field.read_only) &&
                             doc[field.fieldname]
                           "
                           class="size-3.5 shrink-0 cursor-pointer text-ink-gray-5 hover:text-ink-gray-8"
@@ -461,6 +482,7 @@ import {
   TextInput,
   TimePicker,
   Tooltip,
+  toast,
 } from 'frappe-ui'
 import { useDocument } from '@/data/document'
 import { ref, computed, getCurrentInstance } from 'vue'
@@ -471,9 +493,15 @@ const props = defineProps({
   docname: { type: String, required: true },
   preview: { type: Boolean, default: false },
   addContact: { type: Function, default: null },
+  inline: { type: Object, default: null },
 })
 
-const emit = defineEmits(['beforeFieldChange', 'afterFieldChange', 'reload'])
+const emit = defineEmits([
+  'beforeFieldChange',
+  'afterFieldChange',
+  'afterAction',
+  'reload',
+])
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta(props.doctype)
@@ -486,11 +514,15 @@ let document = { doc: {} }
 let triggerOnChange
 let triggerButton = () => {}
 
-if (props.docname) {
-  let d = useDocument(props.doctype, props.docname)
-  document = d.document
-  triggerOnChange = d.triggerOnChange
-  triggerButton = d.triggerButton
+if (props.inline) {
+  document = props.inline.record
+  triggerOnChange = props.inline.triggerOnChange
+  triggerButton = props.inline.triggerButton
+} else if (props.docname) {
+  const host = useDocument(props.doctype, props.docname)
+  document = host.document
+  triggerOnChange = host.triggerOnChange
+  triggerButton = host.triggerButton
 }
 
 const doc = computed(() => document.doc || {})
@@ -499,10 +531,14 @@ const _sections = computed(() => {
   if (!props.sections?.length) return []
   let editButtonAdded = false
   return props.sections.map((section) => {
-    if (section.columns?.length) {
-      section.columns[0].fields = section.columns[0].fields.map((field) => {
-        return parsedField(field)
-      })
+    const column = section.columns?.[0]
+    if (column) {
+      const fields = column.fields.map(parsedField)
+      if (props.inline) {
+        section = { ...section, columns: [{ ...column, fields }] }
+      } else {
+        column.fields = fields
+      }
     }
     let _section = parsedSection(section, editButtonAdded)
     if (_section.showEditButton) {
@@ -520,6 +556,9 @@ function parsedField(field) {
   const overrides = document.fieldPropertyOverrides?.[field.fieldname]
   if (overrides) {
     Object.assign(field, overrides)
+  }
+  if (props.inline && Object.hasOwn(props.inline.labels, field.fieldname)) {
+    field.label = props.inline.labels[field.fieldname]
   }
 
   if (field.fieldtype == 'Select' && typeof field.options === 'string') {
@@ -565,6 +604,12 @@ function parsedField(field) {
       : field.read_only ||
         (field.read_only_depends_on && read_only_via_depends_on)
 
+  const inlineAction = props.inline?.actions.includes(field.fieldname)
+  const inlineReadOnly =
+    props.inline &&
+    !inlineAction &&
+    (field.fieldtype === 'Read Only' ||
+      props.inline.access[field.fieldname] !== true)
   let _field = {
     ...field,
     filters: parseLinkFilters(field.link_filters),
@@ -574,10 +619,12 @@ function parsedField(field) {
       field.mandatory_depends_on,
       doc.value,
     ),
-    read_only: effectiveReadOnly,
+    read_only: effectiveReadOnly || inlineReadOnly,
   }
 
-  _field.visible = isFieldVisible(_field, overrides?.hidden)
+  _field.visible =
+    (!props.inline || inlineAction === (field.fieldtype === 'Button')) &&
+    isFieldVisible(_field, overrides?.hidden)
   return _field
 }
 
@@ -593,18 +640,27 @@ function openExternalUrl(value) {
 }
 
 async function fieldChange(value, df) {
-  if (props.preview) return
+  if (props.preview || (props.inline && df.read_only)) return
 
-  await triggerOnChange(df.fieldname, value)
-
-  const hasListener = attrs['onBeforeFieldChange'] !== undefined
-
-  if (hasListener) {
-    emit('beforeFieldChange', { [df.fieldname]: value })
-  } else {
-    document.save.submit(null, {
-      onSuccess: () => emit('afterFieldChange', { [df.fieldname]: value }),
-    })
+  const change = { [df.fieldname]: value }
+  try {
+    await triggerOnChange(df.fieldname, value)
+    if (props.inline?.beforeFieldChange) {
+      await props.inline.beforeFieldChange(change)
+    } else if (attrs['onBeforeFieldChange'] !== undefined) {
+      emit('beforeFieldChange', change)
+    } else {
+      const saving = document.save.submit(null, {
+        onSuccess: () => emit('afterFieldChange', change),
+      })
+      // The native save resource owns its error feedback and retained draft.
+      if (props.inline) await saving.catch(() => {})
+    }
+  } catch (error) {
+    if (!props.inline) throw error
+    toast.error(
+      error?.messages?.[0] || error?.message || __('Could not update field'),
+    )
   }
 }
 
@@ -617,6 +673,7 @@ function parsedSection(section, editButtonAdded) {
 
   let isContactSection = section.name == 'contacts_section'
   section.showEditButton = !(
+    props.inline ||
     isMobileView.value ||
     !isManager() ||
     isContactSection ||
@@ -648,7 +705,8 @@ function isFieldVisible(field, scriptHidden) {
     isNull(doc.value[field.fieldname]) &&
     Number(window.sysdefaults?.hide_empty_read_only_fields ?? 1)
 
-  let showReadOnlyField = readOnlyField && !hideEmptyReadOnlyField
+  let showReadOnlyField =
+    readOnlyField && (props.inline || !hideEmptyReadOnlyField)
 
   return (
     (field.fieldtype == 'Check' ||
@@ -661,12 +719,20 @@ function isFieldVisible(field, scriptHidden) {
 }
 
 async function handleButtonClick(field) {
-  if (props.preview) return
+  if (props.preview || (props.inline && field.read_only)) return
 
-  if (typeof field.click === 'function') {
-    await field.click(doc.value)
-  } else {
-    await triggerButton(field.fieldname)
+  try {
+    if (typeof field.click === 'function') {
+      await field.click(doc.value)
+    } else {
+      await triggerButton(field.fieldname)
+    }
+    if (props.inline) emit('afterAction')
+  } catch (error) {
+    if (!props.inline) throw error
+    toast.error(
+      error?.messages?.[0] || error?.message || __('Could not perform action'),
+    )
   }
 }
 
@@ -763,5 +829,15 @@ function checkChange(value, df) {
 }
 .sections .section:last-of-type .column {
   max-height: none;
+}
+
+.sections--inline .field {
+  margin-top: 0;
+  padding-inline: 0;
+}
+
+.sections--inline .field .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

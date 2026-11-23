@@ -4,6 +4,8 @@ import { renderFieldLayoutDialog } from '@/utils/renderFieldLayoutDialog'
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { createRecordRealtime } from '@/utils/recordRealtime'
 
+export const recordPanelFieldsKey = Symbol('recordPanelFields')
+
 // Components use the hosting CRM runtime; consumers must not bundle another Vue.
 const native = {
   Button,
@@ -18,6 +20,7 @@ const native = {
   CommentBox: defineAsyncComponent(() => import('@/components/CommentBox.vue')),
   CommentArea: defineAsyncComponent(() => import('./CommentArea.vue')),
   AttachmentArea: defineAsyncComponent(() => import('./AttachmentArea.vue')),
+  RecordFields: defineAsyncComponent(() => import('@/components/RecordPanelFields.vue')),
 }
 
 export function useRecordPanelRuntime(router, socket) {
