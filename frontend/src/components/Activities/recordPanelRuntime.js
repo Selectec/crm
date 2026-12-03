@@ -1,5 +1,5 @@
 import { h, ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import { Button, ErrorMessage, createResource, call, toast, useFileUpload } from 'frappe-ui'
+import { Button, ErrorMessage, FormControl, Select, createResource, call, toast, useFileUpload } from 'frappe-ui'
 import { renderFieldLayoutDialog } from '@/utils/renderFieldLayoutDialog'
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { createRecordRealtime } from '@/utils/recordRealtime'
@@ -10,6 +10,8 @@ export const recordPanelFieldsKey = Symbol('recordPanelFields')
 const native = {
   Button,
   ErrorMessage,
+  FormControl,
+  Select,
   TextEditor: defineAsyncComponent(() => import('./RecordPanelTextEditor.vue')),
   Activities: defineAsyncComponent(() => import('./Activities.vue')),
   NoteArea: defineAsyncComponent(() => import('./NoteArea.vue')),
