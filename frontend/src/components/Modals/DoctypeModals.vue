@@ -8,6 +8,7 @@
     :defaults="doctypeModal.defaults.value"
     :readOnly="doctypeModal.readOnly.value"
     :fullDocumentSave="doctypeModal.fullDocumentSave.value"
+    :presentation="doctypeModal.presentation.value"
     @afterInsert="(d) => doctypeModal.triggerCallback('afterInsert', d)"
     @afterUpdate="(d) => doctypeModal.triggerCallback('afterUpdate', d)"
   />

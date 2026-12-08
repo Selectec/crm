@@ -6,6 +6,7 @@
         ref="emails"
         :key="value"
         :label="value"
+        :disabled="disabled"
         theme="gray"
         variant="subtle"
         :class="{
@@ -41,12 +42,16 @@
           >
             <ComboboxInput
               ref="search"
+              :id="inputId"
+              :disabled="disabled"
+              :aria-required="required || undefined"
               :value="query"
               autocomplete="off"
               class="bg-transparent p-0 outline-none border-0 text-base text-ink-gray-8 h-full placeholder:text-ink-gray-4 w-full focus:outline-none focus:ring-0 focus:border-0"
               :placeholder="placeholder"
               @focus="showOptions = true"
               @input="onInput"
+              @paste="onPaste"
               @keydown.delete.capture.stop="removeLastValue"
               @keydown.enter.prevent="handleEnter"
             />
@@ -125,6 +130,10 @@ const props = defineProps({
   mode: { type: String, default: null }, // 'users' | 'contacts' | 'free' (fallback to legacy flags)
   fetchUsers: { type: Boolean, default: false },
   fetchContacts: { type: Boolean, default: false },
+  contactSearchMinLength: { type: Number, default: 0 },
+  bulkPaste: { type: Boolean, default: false },
+  disabled: { type: Boolean, default: false },
+  required: { type: Boolean, default: false },
   existingEmails: { type: Array, default: () => [] },
   validate: { type: Function, default: null },
   errorMessage: {
@@ -134,6 +143,7 @@ const props = defineProps({
   emptyPlaceholder: { type: String, default: __('No results found') },
   // UI
   variant: { type: String, default: 'subtle' },
+  inputId: { type: String, default: undefined },
   placeholder: { type: String, default: '' },
   inputClass: { type: String, default: '' },
 })
@@ -190,6 +200,7 @@ if (effectiveMode.value === 'contacts') {
     query,
     (val) => {
       val = val || ''
+      if (val.trim().length < props.contactSearchMinLength) return
       if (lastLoadedQuery.value === val && options.value?.length) return
       lastLoadedQuery.value = val
       reload(val)
@@ -227,7 +238,10 @@ const options = computed(() => {
     return list
   }
   if (mode === 'contacts') {
-    const list = filterOptions.value?.data ? [...filterOptions.value.data] : []
+    const list =
+      query.value.trim().length >= props.contactSearchMinLength && filterOptions.value?.data
+        ? [...filterOptions.value.data]
+        : []
     if (!list.length && query.value) {
       list.push({ label: query.value, value: query.value })
     }
@@ -244,7 +258,7 @@ const emptyStateText = computed(() => {
 })
 
 function addValue(input) {
-  if (!input) return
+  if (!input || props.disabled) return
   error.value = null
   info.value = null
   const parts = input
@@ -267,11 +281,11 @@ function addValue(input) {
 }
 
 function removeValue(value) {
-  values.value = values.value.filter((v) => v !== value)
+  if (!props.disabled) values.value = values.value.filter((v) => v !== value)
 }
 
 function removeLastValue() {
-  if (query.value) return
+  if (props.disabled || query.value) return
   let emailRef = emails.value[emails.value.length - 1]?.rootRef
   if (document.activeElement === emailRef) {
     values.value.pop()
@@ -292,7 +306,42 @@ function setFocus() {
   search.value?.focus?.()
 }
 
-defineExpose({ setFocus })
+// Forms which submit the picker along with other fields can accept a valid
+// address still in the input. Existing Email callers retain their controls.
+function commit() {
+  const pending = query.value.trim()
+  if (props.disabled) return false
+  if (!pending) return true
+  if (props.bulkPaste) return addCompleteList(splitAddresses(pending))
+  onSelect(pending)
+  return !error.value
+}
+
+function splitAddresses(input) {
+  return input.split(/[,;\r\n]+/).map(value => value.trim()).filter(Boolean)
+}
+
+function addCompleteList(addresses) {
+  const invalid = props.validate && addresses.find(address => !props.validate(address))
+  if (invalid) {
+    // Retain the whole list until the invalid address is fixed.
+    query.value = addresses.join(', ')
+    error.value = props.errorMessage(invalid)
+    return false
+  }
+  onSelect(addresses.join(', '))
+  return !error.value
+}
+
+function onPaste(event) {
+  if (!props.bulkPaste || props.disabled) return
+  const addresses = splitAddresses(event.clipboardData?.getData('text') || '')
+  if (addresses.length < 2) return
+  event.preventDefault()
+  addCompleteList(addresses)
+}
+
+defineExpose({ setFocus, commit })
 
 function onInput(e) {
   query.value = e.target.value
