@@ -49,14 +49,15 @@
               autocomplete="off"
               class="bg-transparent p-0 outline-none border-0 text-base text-ink-gray-8 h-full placeholder:text-ink-gray-4 w-full focus:outline-none focus:ring-0 focus:border-0"
               :placeholder="placeholder"
-              @focus="showOptions = true"
+              @focus="onFocus"
               @input="onInput"
               @paste="onPaste"
               @keydown.delete.capture.stop="removeLastValue"
-              @keydown.enter.prevent="handleEnter"
+              @keydown.enter="handleLegacyEnter"
+              @keydown.enter.capture="handleGuestEnter"
             />
           </ComboboxAnchor>
-          <ComboboxPortal>
+          <ComboboxPortal :to="dialogTarget">
             <ComboboxContent
               class="z-10 mt-1 min-w-48 w-auto max-w-96 bg-surface-elevation-2 overflow-hidden rounded-6 shadow-2xl ring-1 ring-black ring-opacity-5"
               position="popper"
@@ -122,7 +123,7 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from 'reka-ui'
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, shallowRef } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 
 const props = defineProps({
@@ -166,6 +167,7 @@ const error = ref(null)
 const info = ref(null)
 const query = ref('')
 const showOptions = ref(false)
+const dialogTarget = shallowRef()
 const tempSelection = ref(null)
 
 // storeToRefs keeps `allUsers` reactive, so the full list shows up once the
@@ -343,6 +345,13 @@ function onPaste(event) {
 
 defineExpose({ setFocus, commit })
 
+function onFocus(event) {
+  // Keep options in the native dialog's focus and pointer boundary when this
+  // input is modal. Standalone Email inputs retain the usual body portal.
+  dialogTarget.value = event.target?.closest?.('[role="dialog"]') || undefined
+  showOptions.value = true
+}
+
 function onInput(e) {
   query.value = e.target.value
   showOptions.value = true
@@ -359,7 +368,26 @@ function onSelect(val) {
   }
 }
 
-function handleEnter() {
+function handleLegacyEnter(event) {
+  if (props.bulkPaste) return
+  event.preventDefault()
   if (query.value) onSelect(query.value)
+}
+
+function handleGuestEnter(event) {
+  if (!props.bulkPaste || event.isComposing) return
+  const typed = query.value.trim()
+  if (!typed) {
+    event.preventDefault()
+    return
+  }
+  const activeId = event.target?.getAttribute?.('aria-activedescendant')
+  // A full address is intentional manual entry. Otherwise let the native
+  // combobox choose its highlighted contact, without also adding the query.
+  if (!props.validate?.(typed) && showOptions.value && activeId && document.getElementById(activeId))
+    return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  commit()
 }
 </script>
