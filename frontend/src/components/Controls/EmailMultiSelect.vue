@@ -54,7 +54,7 @@
               @paste="onPaste"
               @keydown.delete.capture.stop="removeLastValue"
               @keydown.enter="handleLegacyEnter"
-              @keydown.enter.capture="handleGuestEnter"
+              @keydown.enter.capture="handleModalEnter"
             />
           </ComboboxAnchor>
           <ComboboxPortal :to="dialogTarget">
@@ -369,13 +369,13 @@ function onSelect(val) {
 }
 
 function handleLegacyEnter(event) {
-  if (props.bulkPaste) return
+  if (props.bulkPaste || dialogTarget.value) return
   event.preventDefault()
   if (query.value) onSelect(query.value)
 }
 
-function handleGuestEnter(event) {
-  if (!props.bulkPaste || event.isComposing) return
+function handleModalEnter(event) {
+  if ((!props.bulkPaste && !dialogTarget.value) || event.isComposing) return
   const typed = query.value.trim()
   if (!typed) {
     event.preventDefault()
