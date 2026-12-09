@@ -115,7 +115,9 @@ describe('native Email record-panel facade', () => {
     expect(element.textContent).toContain('selected-recipient@example.test')
     expect(element.textContent).toContain('selected-copy@example.test')
     expect(element.textContent).toContain('selected-blind-copy@example.test')
-    expect(element.querySelectorAll('button')).toHaveLength(2)
+    expect(element.querySelector('button[aria-label="Reply"]')).not.toBeNull()
+    expect(element.querySelector('button[aria-label="Reply All"]')).not.toBeNull()
+    expect(element.querySelector('button[aria-label="Email actions"]')).not.toBeNull()
     // EmailContent intentionally isolates rich message HTML in an iframe.
     const content = element.querySelector('iframe')?.srcdoc || ''
     const rendered = new DOMParser().parseFromString(content, 'text/html')
@@ -179,8 +181,9 @@ describe('native Email record-panel facade', () => {
       app.use(translationPlugin)
       for (const [name, component] of Object.entries({ Badge, Button })) app.component(name, component)
       app.mount(element)
-      await vi.waitFor(() => expect(element.querySelectorAll('button')).toHaveLength(2), { timeout: 10000 })
-      element.querySelectorAll('button')[replyAll ? 1 : 0].click()
+      const selector = `button[aria-label="${replyAll ? 'Reply All' : 'Reply'}"]`
+      await vi.waitFor(() => expect(element.querySelector(selector)).not.toBeNull(), { timeout: 10000 })
+      element.querySelector(selector).click()
       await nextTick()
       expect(emailBox.editor.replyAddresses).toEqual([email.sender, email.recipients, email.cc, email.bcc])
       expect(emailBox.editor.toEmails).toEqual([email.sender])
@@ -213,8 +216,9 @@ describe('native Email record-panel facade', () => {
     app.use(translationPlugin)
     for (const [name, component] of Object.entries({ Badge, Button })) app.component(name, component)
     app.mount(element)
-    await vi.waitFor(() => expect(element.querySelectorAll('button')).toHaveLength(2), { timeout: 10000 })
-    element.querySelector('button').click()
+    const selector = 'button[aria-label="Reply"]'
+    await vi.waitFor(() => expect(element.querySelector(selector)).not.toBeNull(), { timeout: 10000 })
+    element.querySelector(selector).click()
     await nextTick()
     expect(emailBox.show).toBe(true)
     expect(emailBox.editor.subject).toBe('Re: Stock native subject')

@@ -23,15 +23,11 @@
                       icon: NoteIcon,
                       onClick: () => showNote(note),
                     },
-                    ...(task
-                      ? [
-                          {
-                            label: __('Edit Task'),
-                            icon: TaskIcon,
-                            onClick: () => showTask(task),
-                          },
-                        ]
-                      : []),
+                    {
+                      label: task ? __('Edit Task') : __('Add Task'),
+                      icon: TaskIcon,
+                      onClick: () => showTask(task),
+                    },
                   ],
                 },
               ]"
