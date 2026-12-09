@@ -52,6 +52,14 @@
             class="text-ink-gray-7"
             @click="reply(activity.data, true)"
           />
+          <Dropdown :options="emailActions" align="end">
+            <Button
+              variant="ghost"
+              icon="lucide-ellipsis"
+              class="text-ink-gray-7"
+              :aria-label="__('Email actions')"
+            />
+          </Dropdown>
         </div>
       </div>
     </div>
@@ -90,7 +98,9 @@ import ReplyAllIcon from '@/components/Icons/ReplyAllIcon.vue'
 import AttachmentItem from '@/components/AttachmentItem.vue'
 import EmailContent from '@/components/Activities/EmailContent.vue'
 import TimelineTimestamp from '@/components/Activities/TimelineTimestamp.vue'
+import { openFollowUpForm, useAddFollowUp } from '@/composables/followUp'
 import { createDialog } from '@/utils/dialogs'
+import { followUpPresets } from '@/utils/task'
 import { Badge, Dropdown, call, dayjsLocal, toast } from 'frappe-ui'
 import { reactive, computed, ref } from 'vue'
 
@@ -98,6 +108,8 @@ const props = defineProps({
   activity: { type: Object, default: () => ({}) },
   emailBox: { type: Object, default: () => ({}) },
   canReply: { type: Boolean, default: true },
+  doctype: { type: String, default: '' },
+  docname: { type: String, default: '' },
 })
 const emit = defineEmits(['reply', 'reload'])
 
@@ -109,6 +121,54 @@ const scheduled = computed(() => {
 })
 
 const busy = ref(false)
+
+const { addFollowUp, recordCreated } = useAddFollowUp('email')
+
+const emailActions = computed(() => [
+  {
+    group: __('Follow up in'),
+    options: followUpPresets().map((preset) => ({
+      label: preset.label,
+      icon: 'lucide-calendar-clock',
+      onClick: () => followUp(preset.date),
+    })),
+  },
+  {
+    group: __('More'),
+    hideLabel: true,
+    options: [
+      {
+        label: __('Follow up with more options…'),
+        icon: 'lucide-list-plus',
+        onClick: () =>
+          openFollowUpForm({
+            ...followUpFields(),
+            afterInsert: () => {
+              recordCreated(props.doctype)
+              emit('reload')
+            },
+          }),
+      },
+    ],
+  },
+])
+
+function followUpFields() {
+  return {
+    doctype: props.doctype,
+    docname: props.docname,
+    title: __('Follow up on: {0}', [props.activity.data.subject]),
+  }
+}
+
+async function followUp(dueDate) {
+  try {
+    await addFollowUp({ ...followUpFields(), dueDate })
+    emit('reload')
+  } catch (error) {
+    toast.error(error.messages?.[0] || __('Could not add the follow-up'))
+  }
+}
 
 const scheduledActions = [
   { label: __('Send now'), icon: 'lucide-send', onClick: sendNow },
@@ -213,6 +273,7 @@ function reply(email, reply_all = false) {
     }
   }
   editor.replyAddresses = replyAddresses
+  editor.inReplyTo = props.activity.name
   editor.toEmails = [email.sender]
   editor.cc = editor.bcc = false
   editor.ccEmails = []

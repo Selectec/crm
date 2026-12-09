@@ -61,6 +61,7 @@
           newEmailEditor.bccEmails = []
           newEmailEditor.cc = false
           newEmailEditor.bcc = false
+          newEmailEditor.inReplyTo = ''
           newEmail = ''
         },
       }"
@@ -111,6 +112,10 @@ import CommentIcon from '@/components/Icons/CommentIcon.vue'
 import Email2Icon from '@/components/Icons/Email2Icon.vue'
 import { isContentEmpty, htmlToText } from '@/utils'
 import { createDialog } from '@/utils/dialogs'
+import {
+  getEmailSubject,
+  loadUserEmailSubjects,
+} from '@/composables/emailSubject'
 import { usersStore } from '@/stores/users'
 import { useStorage, useWindowSize } from '@vueuse/core'
 import { useTelemetry } from '@framework/ui/telemetry'
@@ -201,14 +206,14 @@ const attachments = useStorage(
   },
 )
 
-const subject = computed(() => {
-  let prefix = ''
-  if (doc.value?.lead_name) {
-    prefix = doc.value.lead_name
-  } else if (doc.value?.organization) {
-    prefix = doc.value.organization
-  }
-  return `${prefix} (#${doc.value.name})`
+loadUserEmailSubjects()
+
+const subject = computed(() => getEmailSubject(props.doctype, doc.value))
+
+// Subject format may load after mount; update it unless the user already typed one
+watch(subject, (value, oldValue) => {
+  const editor = newEmailEditor.value
+  if (editor && editor.subject === oldValue) editor.subject = value
 })
 
 const signature = createResource({
@@ -289,6 +294,7 @@ async function sendMail(sendAfter = null) {
     sender: fromEmail,
     sender_full_name: getUser()?.full_name || undefined,
     send_after: sendAfter || undefined,
+    in_reply_to: newEmailEditor.value.inReplyTo || undefined,
   })
 }
 
@@ -384,6 +390,7 @@ async function afterSend(sending) {
     return false
   }
   newEmail.value = ''
+  newEmailEditor.value.inReplyTo = ''
   attachments.value = []
   reload.value = true
   emit('scroll')
@@ -460,6 +467,7 @@ function restoreDraft(draft) {
   // The draft already carries its signature
   signatureAdded.value = true
   editor.subject = draft.subject
+  editor.inReplyTo = draft.in_reply_to || ''
   editor.toEmails = split(draft.recipients)
   editor.ccEmails = split(draft.cc)
   editor.bccEmails = split(draft.bcc)

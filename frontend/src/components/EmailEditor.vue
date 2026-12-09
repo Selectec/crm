@@ -5,7 +5,9 @@
     :extensions="extensions"
     :placeholder="placeholder"
     :editable="editable"
-    :upload-function="uploadFunction || ((file) => uploadFile(file, doctype, modelValue.name))"
+    :upload-function="
+      uploadFunction || ((file) => uploadEmailImage(file, doctype, modelValue.name))
+    "
   >
     <div class="relative w-full">
       <div class="flex flex-col gap-3">
@@ -212,6 +214,7 @@
             </IconPicker>
           </div>
           <div class="mt-2 flex items-center justify-end space-x-2 sm:mt-0">
+            <slot name="actions" />
             <Button v-bind="discardButtonProps || {}" :label="__('Discard')" />
             <div class="flex">
               <Button
@@ -251,7 +254,7 @@ import EmailTemplateSelectorModal from '@/components/Modals/EmailTemplateSelecto
 import {
   buildEditorExtensions,
   fullToolbar,
-  uploadFile,
+  uploadEmailImage,
 } from '@/components/editor/config'
 import { ErrorMessage, FileUploader, call, FormControl } from 'frappe-ui'
 import {
@@ -341,6 +344,8 @@ const fromEmail = ref('')
 const toEmails = ref(modelValue.value.email ? [modelValue.value.email] : [])
 const ccEmails = ref([])
 const bccEmails = ref([])
+// Communication this email replies to; Frappe threads the email on its message_id
+const inReplyTo = ref('')
 const ccInput = ref(null)
 const bccInput = ref(null)
 
@@ -488,6 +493,7 @@ defineExpose({
   toEmails,
   ccEmails,
   bccEmails,
+  inReplyTo,
   sendBlocked,
 })
 </script>
