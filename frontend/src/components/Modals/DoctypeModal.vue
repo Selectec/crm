@@ -19,8 +19,8 @@
                   readOnly
                     ? __('View ' + (doctypeTitle || doctype))
                     : editMode
-                      ? __('Edit ' + (doctypeTitle || doctype))
-                      : __('Create ' + (doctypeTitle || doctype))
+                      ? presentation?.editTitle || __('Edit ' + (doctypeTitle || doctype))
+                      : presentation?.createTitle || __('Create ' + (doctypeTitle || doctype))
                 }}
               </h3>
             </Dialog.Title>
@@ -57,7 +57,7 @@
               !loadFailed &&
               (!fullDocumentSave || !docname || editorDoc)
             "
-            :tabs="layout.data"
+            :tabs="presentedLayout"
             :data="doc"
             :doctype="doctype"
             :docname="docname"
@@ -71,7 +71,7 @@
         <div class="flex flex-row-reverse gap-2">
           <Button
             variant="solid"
-            :label="editMode ? __('Update') : __('Create')"
+            :label="editMode ? __('Update') : presentation?.createLabel || __('Create')"
             :loading="
               editMode
                 ? fullDocumentSave
@@ -114,6 +114,7 @@ const props = defineProps({
   defaults: { type: Object, default: () => ({}) },
   readOnly: { type: Boolean, default: false },
   fullDocumentSave: { type: Boolean, default: false },
+  presentation: { type: Object, default: null },
 })
 
 const show = defineModel({ type: Boolean })
@@ -180,6 +181,12 @@ const layout = createResource({
   params: { doctype: props.doctype, type: 'Quick Entry' },
   auto: true,
 })
+
+// An opted-in caller can adjust the displayed Quick Entry layout without
+// changing its saved layout, native draft, or validation and submission paths.
+const presentedLayout = computed(
+  () => props.presentation?.layout?.(layout.data) ?? layout.data,
+)
 
 const error = ref(null)
 const editMode = computed(

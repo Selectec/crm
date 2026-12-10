@@ -1,21 +1,27 @@
 import { h, ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import { Button, ErrorMessage, createResource, call, toast, useFileUpload } from 'frappe-ui'
+import { Button, Dialog, ErrorMessage, FormControl, Select, createResource, call, toast, useFileUpload } from 'frappe-ui'
 import { renderFieldLayoutDialog } from '@/utils/renderFieldLayoutDialog'
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { createRecordRealtime } from '@/utils/recordRealtime'
+import { validateEmail } from '@/utils'
 
 export const recordPanelFieldsKey = Symbol('recordPanelFields')
 
 // Components use the hosting CRM runtime; consumers must not bundle another Vue.
 const native = {
   Button,
+  Dialog,
   ErrorMessage,
+  FormControl,
+  Select,
   TextEditor: defineAsyncComponent(() => import('./RecordPanelTextEditor.vue')),
   Activities: defineAsyncComponent(() => import('./Activities.vue')),
   NoteArea: defineAsyncComponent(() => import('./NoteArea.vue')),
   TaskArea: defineAsyncComponent(() => import('./TaskArea.vue')),
   CallArea: defineAsyncComponent(() => import('./CallArea.vue')),
   EmailEditor: defineAsyncComponent(() => import('@/components/EmailEditor.vue')),
+  validateEmail,
+  EmailMultiSelect: defineAsyncComponent(() => import('@/components/Controls/EmailMultiSelect.vue')),
   EmailArea: defineAsyncComponent(() => import('./EmailArea.vue')),
   CommentBox: defineAsyncComponent(() => import('@/components/CommentBox.vue')),
   CommentArea: defineAsyncComponent(() => import('./CommentArea.vue')),

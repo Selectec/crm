@@ -5,7 +5,9 @@
     :extensions="extensions"
     :placeholder="placeholder"
     :editable="editable"
-    :upload-function="uploadFunction || ((file) => uploadFile(file, doctype, modelValue.name))"
+    :upload-function="
+      uploadFunction || ((file) => uploadEmailImage(file, doctype, modelValue.name))
+    "
   >
     <div class="relative w-full">
       <div class="flex flex-col gap-3">
@@ -13,9 +15,10 @@
           v-if="from.length"
           class="mx-4 flex items-center gap-2 border-t pt-2.5 h-10"
         >
-          <span class="text-xs text-ink-gray-4">{{ __('FROM') }}:</span>
+          <span class="text-xs text-ink-gray-4">{{ __('From') }}</span>
           <FormControl
             v-model="fromEmail"
+            :aria-label="__('From')"
             type="select"
             variant="ghost"
             class="w-full"
@@ -27,9 +30,14 @@
           class="mx-4 flex items-center gap-2"
           :class="from.length ? '' : 'border-t pt-2.5'"
         >
-          <span class="text-xs text-ink-gray-4 mr-2">{{ __('TO') }}:</span>
+          <label
+            :for="recipientId + 'to'"
+            class="text-xs text-ink-gray-4 mr-2"
+            >{{ __('To') }}</label
+          >
           <EmailMultiSelect
             v-model="toEmails"
+            :input-id="recipientId + 'to'"
             class="flex-1"
             variant="ghost"
             :validate="validateEmail"
@@ -62,10 +70,13 @@
           </div>
         </div>
         <div v-if="cc" class="mx-4 flex items-center gap-2">
-          <span class="text-xs text-ink-gray-4">{{ __('CC') }}:</span>
+          <label :for="recipientId + 'cc'" class="text-xs text-ink-gray-4">{{
+            __('Cc')
+          }}</label>
           <EmailMultiSelect
             ref="ccInput"
             v-model="ccEmails"
+            :input-id="recipientId + 'cc'"
             class="flex-1"
             variant="ghost"
             :fetchContacts="true"
@@ -76,10 +87,13 @@
           />
         </div>
         <div v-if="bcc" class="mx-4 flex items-center gap-2">
-          <span class="text-xs text-ink-gray-4">{{ __('BCC') }}:</span>
+          <label :for="recipientId + 'bcc'" class="text-xs text-ink-gray-4">{{
+            __('Bcc')
+          }}</label>
           <EmailMultiSelect
             ref="bccInput"
             v-model="bccEmails"
+            :input-id="recipientId + 'bcc'"
             class="flex-1"
             variant="ghost"
             :fetchContacts="true"
@@ -90,9 +104,14 @@
           />
         </div>
         <div class="mx-4 flex items-center gap-2 pb-2.5">
-          <span class="text-xs text-ink-gray-4">{{ __('SUBJECT') }}:</span>
+          <label
+            :for="recipientId + 'subject'"
+            class="text-xs text-ink-gray-4"
+            >{{ __('Subject') }}</label
+          >
           <input
             v-model="subject"
+            :id="recipientId + 'subject'"
             class="flex-1 border-none text-ink-gray-9 text-base bg-surface-base hover:bg-surface-base focus:border-none focus:!shadow-none focus-visible:!ring-0"
           />
         </div>
@@ -195,6 +214,7 @@
             </IconPicker>
           </div>
           <div class="mt-2 flex items-center justify-end space-x-2 sm:mt-0">
+            <slot name="actions" />
             <Button v-bind="discardButtonProps || {}" :label="__('Discard')" />
             <div class="flex">
               <Button
@@ -234,7 +254,7 @@ import EmailTemplateSelectorModal from '@/components/Modals/EmailTemplateSelecto
 import {
   buildEditorExtensions,
   fullToolbar,
-  uploadFile,
+  uploadEmailImage,
 } from '@/components/editor/config'
 import { ErrorMessage, FileUploader, call, FormControl } from 'frappe-ui'
 import {
@@ -247,7 +267,7 @@ import { useTelemetry } from '@framework/ui/telemetry'
 import { useDocument } from '@/data/document'
 import { validateEmail, submitShortcutLabel } from '@/utils'
 import Paragraph from '@tiptap/extension-paragraph'
-import { ref, computed, nextTick, inject, watch } from 'vue'
+import { ref, computed, nextTick, inject, watch, useId } from 'vue'
 
 const props = defineProps({
   uploadFunction: { type: Function, default: null },
@@ -319,10 +339,13 @@ const bcc = ref(false)
 const emoji = ref('')
 
 const subject = ref(props.subject)
+const recipientId = useId()
 const fromEmail = ref('')
 const toEmails = ref(modelValue.value.email ? [modelValue.value.email] : [])
 const ccEmails = ref([])
 const bccEmails = ref([])
+// Communication this email replies to; Frappe threads the email on its message_id
+const inReplyTo = ref('')
 const ccInput = ref(null)
 const bccInput = ref(null)
 
@@ -470,6 +493,7 @@ defineExpose({
   toEmails,
   ccEmails,
   bccEmails,
+  inReplyTo,
   sendBlocked,
 })
 </script>

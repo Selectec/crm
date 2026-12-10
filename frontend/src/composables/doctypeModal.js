@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 const show = ref(false)
 const doctype = ref('')
@@ -8,6 +8,7 @@ const defaults = ref({})
 const callbacks = ref({})
 const readOnly = ref(false)
 const fullDocumentSave = ref(false)
+const presentation = shallowRef(null)
 
 function showModal({
   name: _name = null,
@@ -17,6 +18,7 @@ function showModal({
   callbacks: _callbacks = {},
   readOnly: _readOnly = false,
   fullDocumentSave: _fullDocumentSave = false,
+  presentation: _presentation = null,
 }) {
   name.value = _name
   doctype.value = _doctype
@@ -25,6 +27,7 @@ function showModal({
   callbacks.value = _callbacks
   readOnly.value = _readOnly
   fullDocumentSave.value = _fullDocumentSave
+  presentation.value = _presentation
   show.value = true
 }
 
@@ -41,6 +44,7 @@ export function useDoctypeModal() {
     defaults,
     readOnly,
     fullDocumentSave,
+    presentation,
     showModal,
     triggerCallback,
   }

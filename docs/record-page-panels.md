@@ -117,12 +117,13 @@ onUnmounted}`, plus those helpers as top-level aliases; `createResource`, `call`
 `formDialog` opens the existing transient FieldLayout dialog; `useFileUpload` is
 Frappe UI’s native uploader, including private storage, progress, cancellation
 and custom multipart `params`. Neither helper changes source permissions. `native` contains `Button`,
-`ErrorMessage`, `TextEditor`, `Activities`, `NoteArea`, `TaskArea`, `CallArea`,
+`ErrorMessage`, `FormControl`, `Select`, `TextEditor`, `Activities`, `NoteArea`, `TaskArea`, `CallArea`,
 `EmailEditor`, `EmailArea`, `CommentBox`, `CommentArea`, `AttachmentArea`. `EmailArea`
 accepts the native communication `activity` shape (`data` contains participants,
 subject, body and attachments) and its existing `emailBox` reply-editor facade.
 It retains the native iframe content renderer. `CommentArea` accepts
 the native remark `activity` record and emits `reload` after its stock actions.
+`FormControl` and `Select` are the hosting CRM’s Frappe UI components.
 Apps must use these supplied runtimes
 and render functions rather than bundle a second Vue, Frappe UI or router. Native
 component/modal inputs are documented in [the native facade](relationship-activity-contract.md).

@@ -20,6 +20,10 @@ def get_context():
 		frappe.throw(_("You do not have permission to access Frappe CRM"), frappe.PermissionError)
 
 	redirect_to_set_password()
+	if will_see_guided_setup():
+		from crm.demo.api import queue_demo_data
+
+		queue_demo_data()
 
 	frappe.db.commit()  # page renders are GET, not auto-committed  # nosemgrep
 	context = frappe._dict()
@@ -37,7 +41,7 @@ def redirect_to_set_password():
 	expires. Invited users are already routed here by `accept_invitation`; this
 	covers everyone else, on the same page.
 	"""
-	from crm.api.user import needs_password_setup
+	from frappe.core.doctype.user.user import needs_password_setup
 
 	if not needs_password_setup() or will_see_guided_setup():
 		return
@@ -73,7 +77,7 @@ def get_context_for_dev():
 
 
 def get_boot():
-	from crm.api.user import needs_password_setup
+	from frappe.core.doctype.user.user import needs_password_setup
 
 	return frappe._dict(
 		{
@@ -100,6 +104,7 @@ def get_boot():
 				or get_system_timezone(),
 			},
 			"state_options": get_state_options(),
+			"is_insights_installed": is_insights_installed(),
 		}
 	)
 
@@ -135,6 +140,14 @@ def get_state_options() -> dict[str, list[str]]:
 		# Degrade silently to free-text: this runs in boot, so the except branch
 		# must not do anything that can itself raise (e.g. logging to a missing dir).
 		return {}
+
+
+def is_insights_installed() -> bool:
+	"""Runs inside ``get_boot``, so it must never raise; see ``get_state_options``."""
+	try:
+		return "insights" in get_installed_apps()
+	except Exception:
+		return False
 
 
 def get_default_route():

@@ -3,7 +3,7 @@ import { Emitter } from '@socket.io/component-emitter'
 import { createApp, h, reactive, nextTick, toRaw, provide } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
-import { Button, Dialog, ErrorMessage, Badge, FormControl, TextInput } from 'frappe-ui'
+import { Button, Dialog, ErrorMessage, Badge, FormControl, Select, TextInput } from 'frappe-ui'
 import Organization from '@/pages/Organization.vue'
 import Contact from '@/pages/Contact.vue'
 import MobileOrganization from '@/pages/MobileOrganization.vue'
@@ -184,6 +184,32 @@ async function open(Page, props) {
 }
 
 describe('existing native relationship pages',()=>{
+  it('exposes the hosting Frappe UI FormControl and Select to contributed panes', async () => {
+    fixture.rendererFactory = ({ h, native }) => {
+      expect(native.FormControl).toBe(FormControl)
+      expect(native.Select).toBe(Select)
+      return {
+        props: ['context'],
+        setup() {
+          return () => h('div', [
+            h(native.FormControl, { label: 'Panel search', type: 'search' }),
+            h(native.Select, {
+              'aria-label': 'Panel source',
+              modelValue: '',
+              options: [{ value: '', label: 'All sources' }],
+            }),
+          ])
+        },
+      }
+    }
+    await open(Organization, { organizationId: 'Facade example' })
+    const activity = [...element.querySelectorAll('[role=tab]')].find(tab => tab.textContent.trim() === 'Activity')
+    activity.click()
+    await settle()
+    expect(element.querySelector('input[type=search]')?.labels[0]?.textContent.trim()).toBe('Panel search')
+    expect(element.querySelector('button[role=combobox][aria-label="Panel source"]')?.textContent).toContain('All sources')
+  })
+
   it.each([true, false])('removes only its own native WhatsApp callback on unmount (adapter=%s)', async adapter => {
     const socket = new Emitter()
     socket.emit = vi.fn(socket.emit.bind(socket))
